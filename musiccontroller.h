@@ -20,7 +20,9 @@
 #define WATCHFISH_MUSICCONTROLLER_H
 
 #include <QObject>
+#ifndef flavor_luneos
 #include <AmberMpris/mprismetadata.h>
+#endif
 #include <QtCore/QLoggingCategory>
 
 namespace watchfish
@@ -65,7 +67,9 @@ public:
 	Q_INVOKABLE Status status() const;
 	Q_INVOKABLE QString service() const;
 
+#ifndef flavor_luneos
 	Amber::MprisMetaData metadata() const;
+#endif
 
 	QString title() const;
 	QString album() const;
