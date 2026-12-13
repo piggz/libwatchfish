@@ -61,20 +61,40 @@ endif()
 # Feature: notificationmonitor
 if(WATCHFISH_FEATURES MATCHES "notificationmonitor")
 
-    pkg_check_modules(DBUS REQUIRED dbus-1)
+    if(FLAVOR STREQUAL "luneos")
+        # LuneOS has no org.freedesktop.Notifications; source notifications from
+        # the webOS com.webos.notification service over luna-service2 instead.
+        pkg_check_modules(LUNASERVICE REQUIRED luna-service2)
+        pkg_check_modules(GLIB REQUIRED glib-2.0)
 
-    target_include_directories(libwatchfish PUBLIC ${DBUS_INCLUDE_DIRS})
-    target_link_libraries(libwatchfish PUBLIC ${DBUS_LIBRARIES})
+        target_include_directories(libwatchfish PUBLIC ${LUNASERVICE_INCLUDE_DIRS} ${GLIB_INCLUDE_DIRS})
+        target_link_libraries(libwatchfish PUBLIC ${LUNASERVICE_LIBRARIES} ${GLIB_LIBRARIES})
 
-    list(APPEND SOURCES
-        notificationmonitor.cpp
-        notification.cpp
-    )
-    list(APPEND HEADERS
-        notificationmonitor.h
-        notificationmonitor_p.h
-        notification.h
-    )
+        list(APPEND SOURCES
+            notificationmonitor_luneos.cpp
+            notification.cpp
+        )
+        list(APPEND HEADERS
+            notificationmonitor.h
+            notificationmonitor_luneos_p.h
+            notification.h
+        )
+    else()
+        pkg_check_modules(DBUS REQUIRED dbus-1)
+
+        target_include_directories(libwatchfish PUBLIC ${DBUS_INCLUDE_DIRS})
+        target_link_libraries(libwatchfish PUBLIC ${DBUS_LIBRARIES})
+
+        list(APPEND SOURCES
+            notificationmonitor.cpp
+            notification.cpp
+        )
+        list(APPEND HEADERS
+            notificationmonitor.h
+            notificationmonitor_p.h
+            notification.h
+        )
+    endif()
 endif()
 
 # Feature: walltime
@@ -95,6 +115,17 @@ endif()
 
 # Feature: music
 if(WATCHFISH_FEATURES MATCHES "music")
+  if(FLAVOR STREQUAL "luneos")
+    # LuneOS has no MPRIS; drive the active media session through the webOS
+    # com.webos.service.mediacontroller service over luna-service2 instead.
+    pkg_check_modules(LUNASERVICE REQUIRED luna-service2)
+    pkg_check_modules(GLIB REQUIRED glib-2.0)
+    target_include_directories(libwatchfish PUBLIC ${LUNASERVICE_INCLUDE_DIRS} ${GLIB_INCLUDE_DIRS})
+    target_link_libraries(libwatchfish PUBLIC ${LUNASERVICE_LIBRARIES} ${GLIB_LIBRARIES})
+
+    list(APPEND SOURCES musiccontroller_luneos.cpp)
+    list(APPEND HEADERS musiccontroller.h musiccontroller_luneos_p.h)
+  else()
     if(QT_VERSION_MAJOR EQUAL 6)
         pkg_check_modules(MPRIS REQUIRED ambermpris6)
     else()
@@ -120,6 +151,7 @@ if(WATCHFISH_FEATURES MATCHES "music")
         target_compile_options(libwatchfish PUBLIC ${PULSEAUDIO_CFLAGS_OTHER})
         list(APPEND SOURCES musiccontroller_kirigami.cpp)
     endif()
+  endif()
 endif()
 
 # Feature: calendar
@@ -201,6 +233,27 @@ if(WATCHFISH_FEATURES MATCHES "voicecall")
         )
         target_include_directories(libwatchfish PUBLIC /usr/include/telepathy-qt${QT_VERSION_MAJOR}/)
         target_link_libraries(libwatchfish PUBLIC telepathy-qt${QT_VERSION_MAJOR})
+    elseif(FLAVOR STREQUAL "luneos")
+        # LuneOS runs the upstream nemomobile voicecall-manager on the session
+        # bus, the same org.nemomobile.voicecall interface Sailfish uses. Reuse
+        # it without QtContacts (LuneOS has no qtpim); the caller is resolved
+        # against the webOS contacts in db8 over luna-service2 instead.
+        pkg_check_modules(LUNASERVICE REQUIRED luna-service2)
+        pkg_check_modules(GLIB REQUIRED glib-2.0)
+        target_include_directories(libwatchfish PUBLIC ${LUNASERVICE_INCLUDE_DIRS} ${GLIB_INCLUDE_DIRS})
+        target_link_libraries(libwatchfish PUBLIC ${LUNASERVICE_LIBRARIES} ${GLIB_LIBRARIES})
+
+        list(APPEND SOURCES
+            voicecallcontroller_luneos.cpp
+            voicecallcontrollerbase.cpp
+        )
+        list(APPEND HEADERS
+            voicecallcontroller.h
+            voicecallcontroller_luneos.h
+            voicecallcontrollerbase.h
+        )
+        qt_add_dbus_interface(DBUS_INTERFACES_GEN org.nemomobile.voicecall.VoiceCallManager.xml voicecallmanager_interface)
+        qt_add_dbus_interface(DBUS_INTERFACES_GEN org.nemomobile.voicecall.VoiceCall.xml voicecall_interface)
     endif()
 endif()
 
