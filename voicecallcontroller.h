@@ -23,6 +23,8 @@
     #include "voicecallcontroller_ubuntu.h"
 #elif defined(MER_EDITION_SAILFISH)
     #include "voicecallcontroller_sailfish.h"
+#elif defined(flavor_luneos)
+    #include "voicecallcontroller_luneos.h"
 #endif
 
 

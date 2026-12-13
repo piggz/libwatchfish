@@ -45,12 +45,44 @@
     #define MANAGER           "eds"
     #define MANAGER_FALLBACK  "memory"
 
+#elif defined(flavor_luneos)
+
+    #include <QJsonArray>
+    #include <QJsonObject>
+    #include <QJsonValue>
+    #include "lunadbquery_luneos.h"
+
 #endif
 
 namespace watchfish
 {
 
 Q_LOGGING_CATEGORY(calendarSourceCat, "watchfish-CalendarSource")
+
+#if defined(flavor_luneos)
+namespace luneos {
+Q_LOGGING_CATEGORY(lunaDbQueryCat, "watchfish-LunaDbQuery")
+}
+
+// Parse a webOS calendar timestamp: milliseconds (number or numeric string) or
+// an ISO-8601 string.
+static QDateTime parseLuneosCalendarDt(const QJsonValue &v)
+{
+	if (v.isDouble()) {
+		return QDateTime::fromMSecsSinceEpoch(static_cast<qint64>(v.toDouble()));
+	}
+	if (v.isString()) {
+		const QString s = v.toString();
+		bool ok = false;
+		const qlonglong ms = s.toLongLong(&ok);
+		if (ok) {
+			return QDateTime::fromMSecsSinceEpoch(ms);
+		}
+		return QDateTime::fromString(s, Qt::ISODate);
+	}
+	return QDateTime();
+}
+#endif
 
 #ifdef MER_EDITION_SAILFISH
 
@@ -257,6 +289,66 @@ QList<CalendarEvent> CalendarSource::fetchEvents(const QDate &start, const QDate
         events.append(ev);
     }
 
+    return events;
+}
+
+#elif defined(flavor_luneos)
+CalendarSource::CalendarSource(QObject *parent)
+    : QObject(parent)
+{
+}
+
+CalendarSource::~CalendarSource()
+{
+}
+
+QList<CalendarEvent> CalendarSource::fetchEvents(const QDate &start, const QDate &end,
+                                                 bool startInclusive, bool endInclusive)
+{
+    Q_UNUSED(startInclusive);
+    Q_UNUSED(endInclusive);
+
+    QList<CalendarEvent> events;
+
+    const QDateTime rangeStart(start, QTime(0, 0, 0));
+    const QDateTime rangeEnd(end, QTime(23, 59, 59));
+
+    // webOS has no date index on the calendar kind, so fetch the events and
+    // filter the range here. com.palm.calendarevent:1 is the base kind; the
+    // CalDAV sync kind extends it, so this also returns synced events.
+    QJsonObject query;
+    query.insert(QStringLiteral("from"), QStringLiteral("com.palm.calendarevent:1"));
+    const QJsonArray rows = luneos::dbFindAll(query, 2000, 4000);
+
+    for (const QJsonValue &v : rows) {
+        const QJsonObject o = v.toObject();
+
+        const QDateTime evStart = parseLuneosCalendarDt(o.value(QStringLiteral("dtstart")));
+        if (!evStart.isValid()) {
+            continue;
+        }
+        QDateTime evEnd = parseLuneosCalendarDt(o.value(QStringLiteral("dtend")));
+        if (!evEnd.isValid()) {
+            evEnd = evStart;
+        }
+
+        // Keep events that overlap the requested range.
+        if (evEnd < rangeStart || evStart > rangeEnd) {
+            continue;
+        }
+
+        CalendarEvent event;
+        event.setUid(o.value(QStringLiteral("_id")).toString());
+        event.setTitle(o.value(QStringLiteral("subject")).toString());
+        event.setStart(evStart);
+        event.setEnd(evEnd);
+        event.setAllDay(o.value(QStringLiteral("allDay")).toBool());
+        event.setLocation(o.value(QStringLiteral("location")).toString());
+        event.setDescription(o.value(QStringLiteral("note")).toString());
+        events.append(event);
+    }
+
+    qCDebug(calendarSourceCat) << "Returning" << events.size() << "events";
     return events;
 }
 

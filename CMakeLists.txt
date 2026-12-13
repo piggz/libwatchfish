@@ -233,6 +233,27 @@ if(WATCHFISH_FEATURES MATCHES "voicecall")
         )
         target_include_directories(libwatchfish PUBLIC /usr/include/telepathy-qt${QT_VERSION_MAJOR}/)
         target_link_libraries(libwatchfish PUBLIC telepathy-qt${QT_VERSION_MAJOR})
+    elseif(FLAVOR STREQUAL "luneos")
+        # LuneOS runs the upstream nemomobile voicecall-manager on the session
+        # bus, the same org.nemomobile.voicecall interface Sailfish uses. Reuse
+        # it without QtContacts (LuneOS has no qtpim); the caller is resolved
+        # against the webOS contacts in db8 over luna-service2 instead.
+        pkg_check_modules(LUNASERVICE REQUIRED luna-service2)
+        pkg_check_modules(GLIB REQUIRED glib-2.0)
+        target_include_directories(libwatchfish PUBLIC ${LUNASERVICE_INCLUDE_DIRS} ${GLIB_INCLUDE_DIRS})
+        target_link_libraries(libwatchfish PUBLIC ${LUNASERVICE_LIBRARIES} ${GLIB_LIBRARIES})
+
+        list(APPEND SOURCES
+            voicecallcontroller_luneos.cpp
+            voicecallcontrollerbase.cpp
+        )
+        list(APPEND HEADERS
+            voicecallcontroller.h
+            voicecallcontroller_luneos.h
+            voicecallcontrollerbase.h
+        )
+        qt_add_dbus_interface(DBUS_INTERFACES_GEN org.nemomobile.voicecall.VoiceCallManager.xml voicecallmanager_interface)
+        qt_add_dbus_interface(DBUS_INTERFACES_GEN org.nemomobile.voicecall.VoiceCall.xml voicecall_interface)
     endif()
 endif()
 
